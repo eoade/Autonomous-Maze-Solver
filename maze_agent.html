@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autonomous Maze Learning Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #e2e8f0;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom sleek range slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-sky-500/30">
+
+    <!-- Top Navigation / Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white">MazeLearner <span class="text-sky-400 font-normal">AI</span></h1>
+                    <p class="text-xs text-slate-400">Dead-End Pruning & Value-Reinforced Shortest Path Discovery</p>
+                </div>
+            </div>
+
+            <!-- Live Status Badge -->
+            <div class="flex items-center gap-3">
+                <span id="statusBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Exploring & Learning
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Workspace -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left / Center: Interactive Maze Canvas -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl flex flex-col items-center justify-center relative overflow-hidden">
+                <!-- Canvas Wrapper with strict aspect maintenance -->
+                <div id="canvasContainer" class="w-full max-w-[620px] aspect-square relative rounded-xl overflow-hidden shadow-inner border border-slate-800 bg-slate-950">
+                    <canvas id="mazeCanvas" class="w-full h-full block"></canvas>
+                </div>
+
+                <!-- Legend Bar -->
+                <div class="w-full max-w-[620px] mt-5 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-emerald-500 inline-block shadow-sm shadow-emerald-500/40"></span>
+                        <span>Start</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-amber-400 inline-block shadow-sm shadow-amber-400/40"></span>
+                        <span>Goal</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded-full bg-sky-400 inline-block shadow-sm shadow-sky-400/50"></span>
+                        <span>Agent</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-rose-950 border border-rose-500/50 flex items-center justify-center text-[9px] text-rose-400 font-bold">✕</span>
+                        <span>Pruned Dead End</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-indigo-500/50 border border-indigo-400/40 inline-block"></span>
+                        <span>Pheromone / Value</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-4 h-1 rounded bg-emerald-400 inline-block"></span>
+                        <span>Best Path</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Algorithm Explanation Card -->
+            <div class="bg-slate-900/50 border border-slate-800/80 rounded-2xl p-5 text-sm text-slate-300 leading-relaxed">
+                <h2 class="text-white font-semibold mb-1.5 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    How the Agent Learns
+                </h2>
+                <p class="text-slate-400 text-xs sm:text-sm">
+                    The maze includes multiple loops and forks so a true shortest path exists. On each episode, the agent explores using <span class="text-sky-300 font-medium">epsilon-greedy reinforcement</span> combined with <span class="text-rose-300 font-medium">dead-end topological pruning</span>: whenever the agent enters a cell where all exits except its entry path are walls or known dead ends, it permanently seals that cell (<span class="text-rose-400 mono">✕</span>). Upon reaching the goal, loop-erased successful steps deposit positive value pheromones (<span class="text-indigo-300">purple glow</span>), gradually guiding future runs onto the optimal route.
+                </p>
+            </div>
+        </div>
+
+        <!-- Right Sidebar: Controls & Telemetry -->
+        <div class="lg:col-span-4 flex flex-col gap-5">
+
+            <!-- Telemetry Metrics Grid -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Live Learning Telemetry</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5">
+                        <div class="text-xs text-slate-400 mb-1">Episode</div>
+                        <div id="metricEpisode" class="text-2xl font-bold text-white mono">1</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5">
+                        <div class="text-xs text-slate-400 mb-1">Current Steps</div>
+                        <div id="metricSteps" class="text-2xl font-bold text-sky-400 mono">0</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5">
+                        <div class="text-xs text-slate-400 mb-1">Dead Ends Learned</div>
+                        <div id="metricDeadEnds" class="text-2xl font-bold text-rose-400 mono">0</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5">
+                        <div class="text-xs text-slate-400 mb-1">Shortest Path</div>
+                        <div id="metricShortest" class="text-2xl font-bold text-emerald-400 mono">—</div>
+                    </div>
+                </div>
+
+                <!-- Exploration vs Exploitation Bar -->
+                <div class="mt-4 pt-4 border-t border-slate-800/80">
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-slate-400">Exploration Rate (Randomness)</span>
+                        <span id="metricEpsilon" class="text-sky-400 font-semibold mono">85%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                        <div id="epsilonBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-300" style="width: 85%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Simulation Controls -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-5">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Simulation Controls</h2>
+
+                <!-- Primary Play / Pause & Step -->
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btnTogglePlay" class="py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-lg shadow-sky-500/20 cursor-pointer">
+                        <svg id="iconPause" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                        <svg id="iconPlay" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+                        <span id="labelPlayPause">Pause</span>
+                    </button>
+
+                    <button id="btnStep" class="py-3 px-4 rounded-xl font-medium text-sm flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                        Single Step
+                    </button>
+                </div>
+
+                <!-- Simulation Speed Slider -->
+                <div>
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="speedSlider" class="text-xs font-medium text-slate-300">Simulation Speed</label>
+                        <span id="speedLabel" class="text-xs font-semibold text-sky-400 mono bg-sky-500/10 px-2 py-0.5 rounded">Normal (15 steps/s)</span>
+                    </div>
+                    <input id="speedSlider" type="range" min="1" max="100" value="25" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+                        <span>Slow</span>
+                        <span>Fast</span>
+                        <span>Turbo</span>
+                    </div>
+                </div>
+
+                <!-- Maze Complexity Selector -->
+                <div>
+                    <label for="sizeSelect" class="block text-xs font-medium text-slate-300 mb-2">Maze Grid Size</label>
+                    <select id="sizeSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 transition">
+                        <option value="15">15 × 15 (Compact)</option>
+                        <option value="21" selected>21 × 21 (Standard)</option>
+                        <option value="29">29 × 29 (Complex)</option>
+                    </select>
+                </div>
+
+                <!-- Visual Overlays Toggles -->
+                <div class="flex flex-col gap-2.5 pt-2 border-t border-slate-800/80">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs text-slate-300">Show Pheromone / Value Heatmap</span>
+                        <input id="toggleHeatmap" type="checkbox" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs text-slate-300">Show Best Discovered Path</span>
+                        <input id="toggleBestPath" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500 cursor-pointer">
+                    </label>
+                </div>
+
+                <!-- Reset & New Maze Actions -->
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+                    <button id="btnResetMemory" class="py-2.5 px-3 rounded-xl font-medium text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition cursor-pointer">
+                        Reset Memory
+                    </button>
+                    <button id="btnNewMaze" class="py-2.5 px-3 rounded-xl font-medium text-xs bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition cursor-pointer">
+                        New Maze
+                    </button>
+                </div>
+            </div>
+
+            <!-- Recent Episodes History Mini-Log -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Recent Runs</h2>
+                <div id="episodeLog" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto text-xs mono">
+                    <span class="text-slate-500 italic">Waiting for first completion...</span>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * Autonomous Maze Learning Simulation
+         * ------------------------------------
+         * Generates a braided maze (with multiple paths & loops so shortest-path optimization matters).
+         * The agent explores via epsilon-greedy reinforcement, dynamically seals topological dead ends,
+         * erases loops from successful trajectories, and reinforces optimal cells with pheromones.
+         */
+
+        // --- DOM Elements ---
+        const canvas = document.getElementById('mazeCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        const metricEpisode = document.getElementById('metricEpisode');
+        const metricSteps = document.getElementById('metricSteps');
+        const metricDeadEnds = document.getElementById('metricDeadEnds');
+        const metricShortest = document.getElementById('metricShortest');
+        const metricEpsilon = document.getElementById('metricEpsilon');
+        const epsilonBar = document.getElementById('epsilonBar');
+        const statusBadge = document.getElementById('statusBadge');
+        const episodeLog = document.getElementById('episodeLog');
+
+        const btnTogglePlay = document.getElementById('btnTogglePlay');
+        const labelPlayPause = document.getElementById('labelPlayPause');
+        const iconPause = document.getElementById('iconPause');
+        const iconPlay = document.getElementById('iconPlay');
+        const btnStep = document.getElementById('btnStep');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedLabel = document.getElementById('speedLabel');
+        const sizeSelect = document.getElementById('sizeSelect');
+        const toggleHeatmap = document.getElementById('toggleHeatmap');
+        const toggleBestPath = document.getElementById('toggleBestPath');
+        const btnResetMemory = document.getElementById('btnResetMemory');
+        const btnNewMaze = document.getElementById('btnNewMaze');
+
+        // --- Simulation State ---
+        let gridSize = parseInt(sizeSelect.value, 10); // Always odd number
+        let grid = []; // 1 = Wall, 0 = Open Path
+        let startPos = { x: 1, y: 1 };
+        let goalPos = { x: gridSize - 2, y: gridSize - 2 };
+
+        // Agent Memory & Knowledge Structures
+        let deadEnds = [];       // Boolean 2D array: true if permanently pruned as a dead end
+        let pheromone = [];      // Float 2D array: learned value / reward signal of each cell
+        let visitCounts = [];    // Int 2D array: within current episode, helps avoid immediate backtracking
+        let currentTrail = [];   // Array of {x, y} in current episode
+        let bestPath = [];       // Shortest discovered sequence of {x, y} from start to goal
+
+        // Agent Dynamic State
+        let agent = { x: 1, y: 1 };
+        let prevPos = null;
+        let episode = 1;
+        let steps = 0;
+        let deadEndsCount = 0;
+        let shortestSteps = Infinity;
+        let completedRuns = [];
+
+        // Loop & Timing Control
+        let isRunning = true;
+        let stepsPerSecond = 15;
+        let lastFrameTime = 0;
+        let stepAccumulator = 0;
+
+        // Directions: Up, Right, Down, Left
+        const DIRS = [
+            { dx: 0, dy: -1 },
+            { dx: 1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: -1, dy: 0 }
+        ];
+
+        /**
+         * Initializes a 2D array filled with a default value.
+         */
+        function create2DArray(size, defaultVal) {
+            return Array.from({ length: size }, () => Array(size).fill(defaultVal));
+        }
+
+        /**
+         * Generates a braided maze using Randomized Depth-First Search (Recursive Backtracker)
+         * followed by selective wall removal to create loops and multiple routes of varying lengths.
+         */
+        function generateMaze(size) {
+            gridSize = size;
+            grid = create2DArray(size, 1);
+
+            function carve(x, y) {
+                grid[y][x] = 0;
+                const dirs = [...DIRS].sort(() => Math.random() - 0.5);
+                for (const { dx, dy } of dirs) {
+                    const nx = x + dx * 2;
+                    const ny = y + dy * 2;
+                    if (nx > 0 && nx < size - 1 && ny > 0 && ny < size - 1 && grid[ny][nx] === 1) {
+                        grid[y + dy][x + dx] = 0;
+                        carve(nx, ny);
+                    }
+                }
+            }
+
+            carve(1, 1);
+
+            // Braid ~18% of interior walls between open cells to create alternative loops
+            // so the agent can discover genuinely shorter paths over time!
+            for (let y = 2; y < size - 2; y++) {
+                for (let x = 2; x < size - 2; x++) {
+                    if (grid[y][x] === 1 && Math.random() < 0.16) {
+                        const horizontalOpen = grid[y][x - 1] === 0 && grid[y][x + 1] === 0 && grid[y - 1][x] === 1 && grid[y + 1][x] === 1;
+                        const verticalOpen = grid[y - 1][x] === 0 && grid[y + 1][x] === 0 && grid[y][x - 1] === 1 && grid[y][x + 1] === 1;
+                        if (horizontalOpen || verticalOpen) {
+                            grid[y][x] = 0;
+                        }
+                    }
+                }
+            }
+
+            startPos = { x: 1, y: 1 };
+            goalPos = { x: size - 2, y: size - 2 };
+            grid[startPos.y][startPos.x] = 0;
+            grid[goalPos.y][goalPos.x] = 0;
+
+            resetMemory();
+        }
+
+        /**
+         * Clears all learned dead ends, pheromones, and episode history while keeping the current maze.
+         */
+        function resetMemory() {
+            deadEnds = create2DArray(gridSize, false);
+            pheromone = create2DArray(gridSize, 0);
+            bestPath = [];
+            episode = 1;
+            deadEndsCount = 0;
+            shortestSteps = Infinity;
+            completedRuns = [];
+            episodeLog.innerHTML = '<span class="text-slate-500 italic">Waiting for first completion...</span>';
+            startNewEpisode();
+            updateUI();
+        }
+
+        /**
+         * Resets agent position and per-episode visit tracking for a new run.
+         */
+        function startNewEpisode() {
+            agent = { x: startPos.x, y: startPos.y };
+            prevPos = null;
+            steps = 0;
+            visitCounts = create2DArray(gridSize, 0);
+            visitCounts[agent.y][agent.x] = 1;
+            currentTrail = [{ x: agent.x, y: agent.y }];
+        }
+
+        /**
+         * Calculates current exploration probability (epsilon) which decays as episodes progress
+         * and dead ends are pruned.
+         */
+        function getEpsilon() {
+            // Starts at 0.85, decays smoothly toward 0.08 over episodes
+            const baseEpsilon = 0.08 + 0.77 * Math.exp(-0.07 * (episode - 1));
+            return Math.max(0.05, baseEpsilon);
+        }
+
+        /**
+         * Returns valid neighboring open cells (excluding walls and known dead ends).
+         */
+        function getAvailableMoves(x, y) {
+            const moves = [];
+            for (const { dx, dy } of DIRS) {
+                const nx = x + dx;
+                const ny = y + dy;
+                if (
+                    nx >= 0 && nx < gridSize &&
+                    ny >= 0 && ny < gridSize &&
+                    grid[ny][nx] === 0 &&
+                    !deadEnds[ny][nx]
+                ) {
+                    moves.push({ x: nx, y: ny });
+                }
+            }
+            return moves;
+        }
+
+        /**
+         * Eliminates cycles/loops from a path array so pheromone reinforcement only rewards
+         * direct progress toward the goal.
+         */
+        function eraseLoops(path) {
+            const clean = [];
+            const indexMap = new Map();
+
+            for (const pt of path) {
+                const key = `${pt.x},${pt.y}`;
+                if (indexMap.has(key)) {
+                    // Pop everything back to the first time this cell was visited
+                    const loopStartIdx = indexMap.get(key);
+                    while (clean.length > loopStartIdx + 1) {
+                        const removed = clean.pop();
+                        indexMap.delete(`${removed.x},${removed.y}`);
+                    }
+                } else {
+                    indexMap.set(key, clean.length);
+                    clean.push(pt);
+                }
+            }
+            return clean;
+        }
+
+        /**
+         * Advances the agent by one single decision step.
+         */
+        function stepSimulation() {
+            // Check if already at goal
+            if (agent.x === goalPos.x && agent.y === goalPos.y) {
+                handleGoalReached();
+                return;
+            }
+
+            const validMoves = getAvailableMoves(agent.x, agent.y);
+
+            // Dead-End Detection & Pruning:
+            // If current cell is not Start or Goal and has <= 1 unblocked exit, it is a topological dead end!
+            const isStart = agent.x === startPos.x && agent.y === startPos.y;
+            if (!isStart && validMoves.length <= 1) {
+                deadEnds[agent.y][agent.x] = true;
+                deadEndsCount++;
+            }
+
+            if (validMoves.length === 0) {
+                // Failsafe if completely trapped: restart episode
+                startNewEpisode();
+                return;
+            }
+
+            // Prefer not immediately stepping backward if forward alternatives exist
+            let candidateMoves = validMoves;
+            if (prevPos && validMoves.length > 1) {
+                const nonBacktrack = validMoves.filter(m => !(m.x === prevPos.x && m.y === prevPos.y));
+                if (nonBacktrack.length > 0) {
+                    candidateMoves = nonBacktrack;
+                }
+            }
+
+            // Choose next move via Epsilon-Greedy + Novelty/Pheromone heuristic
+            const epsilon = getEpsilon();
+            let chosenMove;
+
+            if (Math.random() < epsilon) {
+                // Exploration: favor less-visited cells in the current episode to explore unmapped branches
+                candidateMoves.sort((a, b) => visitCounts[a.y][a.x] - visitCounts[b.y][b.x]);
+                const minVisits = visitCounts[candidateMoves[0].y][candidateMoves[0].x];
+                const leastVisited = candidateMoves.filter(m => visitCounts[m.y][m.x] === minVisits);
+                chosenMove = leastVisited[Math.floor(Math.random() * leastVisited.length)];
+            } else {
+                // Exploitation: pick move with highest learned pheromone value (with slight tie-breaking noise + Manhattan heuristic)
+                let bestScore = -Infinity;
+                for (const m of candidateMoves) {
+                    const distToGoal = Math.abs(goalPos.x - m.x) + Math.abs(goalPos.y - m.y);
+                    const heuristic = 1 / (distToGoal + 1);
+                    const noveltyPenalty = visitCounts[m.y][m.x] * 0.15;
+                    const score = pheromone[m.y][m.x] + heuristic * 0.25 - noveltyPenalty + (Math.random() * 0.05);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        chosenMove = m;
+                    }
+                }
+            }
+
+            // Move agent
+            prevPos = { x: agent.x, y: agent.y };
+            agent = { x: chosenMove.x, y: chosenMove.y };
+            steps++;
+            visitCounts[agent.y][agent.x]++;
+            currentTrail.push({ x: agent.x, y: agent.y });
+
+            // Immediate goal check upon stepping onto goal
+            if (agent.x === goalPos.x && agent.y === goalPos.y) {
+                handleGoalReached();
+            }
+
+            // Failsafe step cap to prevent infinite wandering on huge grids
+            if (steps > gridSize * gridSize * 6) {
+                episode++;
+                startNewEpisode();
+            }
+        }
+
+        /**
+         * Processes episode completion: erases loops, deposits pheromones proportional
+         * to path efficiency, updates shortest path record, and starts next episode.
+         */
+        function handleGoalReached() {
+            const cleanPath = eraseLoops(currentTrail);
+            const pathLength = cleanPath.length - 1; // Number of edges/steps
+
+            // Evaporate existing pheromones slightly so suboptimal older trails fade
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    pheromone[y][x] *= 0.90;
+                }
+            }
+
+            // Deposit reward inversely proportional to path length (shorter path = stronger signal)
+            const reward = (gridSize * 2) / Math.max(1, pathLength);
+            cleanPath.forEach((pt, idx) => {
+                // Gradient increases closer to the goal
+                const progressFactor = 0.5 + 0.5 * (idx / cleanPath.length);
+                pheromone[pt.y][pt.x] = Math.min(10, pheromone[pt.y][pt.x] + reward * progressFactor);
+            });
+
+            // Check if a new shortest path was discovered
+            const isNewRecord = pathLength < shortestSteps;
+            if (isNewRecord) {
+                shortestSteps = pathLength;
+                bestPath = cleanPath;
+            }
+
+            // Log run result
+            completedRuns.push({ ep: episode, steps: pathLength, record: isNewRecord });
+            renderEpisodeLog();
+
+            episode++;
+            startNewEpisode();
+        }
+
+        /**
+         * Updates the recent episode badges in the sidebar.
+         */
+        function renderEpisodeLog() {
+            const recent = completedRuns.slice(-12).reverse();
+            episodeLog.innerHTML = recent.map(run => `
+                <span class="px-2 py-1 rounded-md border ${
+                    run.record
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                }">
+                    #${run.ep}: ${run.steps}st
+                </span>
+            `).join('');
+        }
+
+        /**
+         * Updates all numerical UI metrics and status indicators.
+         */
+        function updateUI() {
+            metricEpisode.textContent = episode;
+            metricSteps.textContent = steps;
+            metricDeadEnds.textContent = deadEndsCount;
+            metricShortest.textContent = shortestSteps === Infinity ? '—' : `${shortestSteps} steps`;
+
+            const epsPct = Math.round(getEpsilon() * 100);
+            metricEpsilon.textContent = `${epsPct}%`;
+            epsilonBar.style.width = `${epsPct}%`;
+
+            // Update status badge based on convergence
+            if (!isRunning) {
+                statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20';
+                statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Paused';
+            } else if (epsPct <= 15 && shortestSteps !== Infinity) {
+                statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20';
+                statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> Converged on Shortest Path';
+            } else {
+                statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+                statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Exploring & Pruning';
+            }
+        }
+
+        /**
+         * Resizes the HTML5 Canvas cleanly to match its responsive container and devicePixelRatio.
+         */
+        function resizeCanvas() {
+            const rect = canvasContainer.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawMaze();
+        }
+
+        /**
+         * Renders the entire maze grid, heatmaps, dead-end markers, paths, and agent.
+         */
+        function drawMaze() {
+            const width = canvasContainer.clientWidth;
+            const height = canvasContainer.clientHeight;
+            const cellSize = width / gridSize;
+
+            // Clear background
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, width, height);
+
+            // Find max pheromone for normalized heatmap intensity
+            let maxPheromone = 0.01;
+            if (toggleHeatmap.checked) {
+                for (let y = 0; y < gridSize; y++) {
+                    for (let x = 0; x < gridSize; x++) {
+                        if (pheromone[y][x] > maxPheromone) maxPheromone = pheromone[y][x];
+                    }
+                }
+            }
+
+            // 1. Draw Grid Cells (Walls, Corridors, Pheromones, Dead Ends)
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    const px = x * cellSize;
+                    const py = y * cellSize;
+
+                    if (grid[y][x] === 1) {
+                        // Wall block
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillRect(px, py, cellSize + 0.5, cellSize + 0.5);
+                    } else {
+                        // Subtle floor grid line
+                        ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+                        ctx.lineWidth = 0.5;
+                        ctx.strokeRect(px, py, cellSize, cellSize);
+
+                        // Pheromone / Value Heatmap
+                        if (toggleHeatmap.checked && pheromone[y][x] > 0.02 && !deadEnds[y][x]) {
+                            const intensity = Math.min(1, pheromone[y][x] / maxPheromone);
+                            ctx.fillStyle = `rgba(99, 102, 241, ${0.12 + intensity * 0.55})`;
+                            ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                        }
+
+                        // Pruned Dead End Marker
+                        if (deadEnds[y][x]) {
+                            ctx.fillStyle = 'rgba(136, 19, 55, 0.32)';
+                            ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+
+                            // Draw crisp 'X' inside dead end cell
+                            const pad = cellSize * 0.28;
+                            ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+                            ctx.lineWidth = Math.max(1.2, cellSize * 0.08);
+                            ctx.beginPath();
+                            ctx.moveTo(px + pad, py + pad);
+                            ctx.lineTo(px + cellSize - pad, py + cellSize - pad);
+                            ctx.moveTo(px + cellSize - pad, py + pad);
+                            ctx.lineTo(px + pad, py + cellSize - pad);
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+
+            // 2. Draw Current Episode Breadcrumb Trail
+            if (currentTrail.length > 1) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = Math.max(1.5, cellSize * 0.14);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                currentTrail.forEach((pt, idx) => {
+                    const cx = (pt.x + 0.5) * cellSize;
+                    const cy = (pt.y + 0.5) * cellSize;
+                    if (idx === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                });
+                ctx.stroke();
+            }
+
+            // 3. Draw Shortest Discovered Path
+            if (toggleBestPath.checked && bestPath.length > 1) {
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = Math.max(2.5, cellSize * 0.22);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.shadowColor = 'rgba(52, 211, 153, 0.5)';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                bestPath.forEach((pt, idx) => {
+                    const cx = (pt.x + 0.5) * cellSize;
+                    const cy = (pt.y + 0.5) * cellSize;
+                    if (idx === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                });
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            // 4. Draw Start Tile
+            const sPad = cellSize * 0.16;
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.roundRect(
+                startPos.x * cellSize + sPad,
+                startPos.y * cellSize + sPad,
+                cellSize - sPad * 2,
+                cellSize - sPad * 2,
+                4
+            );
+            ctx.fill();
+
+            // 5. Draw Goal Tile
+            ctx.fillStyle = '#fbbf24';
+            ctx.shadowColor = 'rgba(251, 191, 36, 0.6)';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.roundRect(
+                goalPos.x * cellSize + sPad,
+                goalPos.y * cellSize + sPad,
+                cellSize - sPad * 2,
+                cellSize - sPad * 2,
+                4
+            );
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // 6. Draw Autonomous Agent
+            const ax = (agent.x + 0.5) * cellSize;
+            const ay = (agent.y + 0.5) * cellSize;
+            const radius = Math.max(3, cellSize * 0.32);
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.shadowColor = 'rgba(56, 189, 248, 0.85)';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(ax, ay, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Agent inner core highlight
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ax, ay, radius * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        /**
+         * Main Animation Loop using requestAnimationFrame with fixed-timestep accumulator.
+         */
+        function mainLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const deltaSec = (timestamp - lastFrameTime) / 1000;
+            lastFrameTime = timestamp;
+
+            if (isRunning) {
+                stepAccumulator += deltaSec * stepsPerSecond;
+                // Cap max steps per frame to keep UI responsive even in Turbo mode
+                const stepsToRun = Math.min(Math.floor(stepAccumulator), 60);
+                if (stepsToRun > 0) {
+                    stepAccumulator -= stepsToRun;
+                    for (let i = 0; i < stepsToRun; i++) {
+                        stepSimulation();
+                    }
+                    updateUI();
+                }
+            }
+
+            drawMaze();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // --- Event Listeners ---
+
+        btnTogglePlay.addEventListener('click', () => {
+            isRunning = !isRunning;
+            if (isRunning) {
+                labelPlayPause.textContent = 'Pause';
+                iconPause.classList.remove('hidden');
+                iconPlay.classList.add('hidden');
+                btnTogglePlay.classList.replace('bg-emerald-500', 'bg-sky-500');
+                btnTogglePlay.classList.replace('hover:bg-emerald-400', 'hover:bg-sky-400');
+            } else {
+                labelPlayPause.textContent = 'Resume';
+                iconPause.classList.add('hidden');
+                iconPlay.classList.remove('hidden');
+                btnTogglePlay.classList.replace('bg-sky-500', 'bg-emerald-500');
+                btnTogglePlay.classList.replace('hover:bg-sky-400', 'hover:bg-emerald-400');
+            }
+            updateUI();
+        });
+
+        btnStep.addEventListener('click', () => {
+            if (isRunning) {
+                // Pause automatically when stepping manually
+                btnTogglePlay.click();
+            }
+            stepSimulation();
+            updateUI();
+            drawMaze();
+        });
+
+        speedSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            // Non-linear scaling from 2 steps/sec up to 600 steps/sec
+            if (val <= 30) {
+                stepsPerSecond = Math.round(2 + (val / 30) * 18);
+                speedLabel.textContent = `Normal (${stepsPerSecond} steps/s)`;
+            } else if (val <= 75) {
+                stepsPerSecond = Math.round(20 + ((val - 30) / 45) * 130);
+                speedLabel.textContent = `Fast (${stepsPerSecond} steps/s)`;
+            } else {
+                stepsPerSecond = Math.round(150 + ((val - 75) / 25) * 650);
+                speedLabel.textContent = `Turbo (${stepsPerSecond} steps/s)`;
+            }
+        });
+
+        sizeSelect.addEventListener('change', (e) => {
+            const newSize = parseInt(e.target.value, 10);
+            generateMaze(newSize);
+            resizeCanvas();
+        });
+
+        toggleHeatmap.addEventListener('change', drawMaze);
+        toggleBestPath.addEventListener('change', drawMaze);
+
+        btnResetMemory.addEventListener('click', () => {
+            resetMemory();
+            drawMaze();
+        });
+
+        btnNewMaze.addEventListener('click', () => {
+            generateMaze(gridSize);
+            drawMaze();
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // --- Bootstrap Simulation ---
+        window.onload = () => {
+            generateMaze(gridSize);
+            resizeCanvas();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
